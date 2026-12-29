@@ -1,0 +1,8 @@
+{
+  "name": "tabretake-action-runtime",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@gnawbit/tabretake": "0.8.1"
+  }
+}

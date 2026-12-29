@@ -1,0 +1,63 @@
+name: Test action
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: node --test test/retake.test.mjs
+
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Prepare the synthetic web app and browser story from the pinned package
+        run: |
+          npm ci --prefix runtime --include=optional --no-audit --no-fund
+          cp -r runtime/node_modules/@gnawbit/tabretake/examples examples
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory examples/site > "$RUNNER_TEMP/site.log" 2>&1 &
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ -o /dev/null
+      - name: Record the walkthrough
+        id: demo
+        uses: ./
+        with:
+          story: examples/story.json
+          vertical: "true"
+      - name: Validate the review files and fully decode all four media files
+        env:
+          OUTPUT: ${{ steps.demo.outputs.directory }}
+          GIF: ${{ steps.demo.outputs.gif }}
+        run: |
+          test "$GIF" = "$OUTPUT/demo.gif"
+          for f in review.png report.json embed.md; do test -s "$OUTPUT/$f"; done
+          ffmpeg="$(node -p "require('./runtime/node_modules/@ffmpeg-installer/ffmpeg').path")"
+          for f in demo.gif demo-9x16.gif demo-16x9.mp4 demo-9x16.mp4; do
+            "$ffmpeg" -v error -xerror -i "$OUTPUT/$f" -f null -
+          done
