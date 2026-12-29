@@ -1,0 +1,48 @@
+name: Check published action usage
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/consumer.yml
+
+permissions:
+  contents: read
+
+jobs:
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gnawbit/tabretake
+          ref: 7f14c2c40f9bebb3343ed45394d882458736ab13
+          sparse-checkout: |
+            examples/site
+            examples/story.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Serve the example at the URL in the story
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory examples/site > "$RUNNER_TEMP/site.log" 2>&1 &
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ -o /dev/null
+      - uses: gnawbit/tabretake-action@765ac3471ba63d2bf63232bac81aa7011b004e41
+        id: demo
+        with:
+          story: examples/story.json
+      - name: Check the default exports
+        env:
+          OUTPUT: ${{ steps.demo.outputs.directory }}
+          GIF: ${{ steps.demo.outputs.gif }}
+        run: |
+          test "$GIF" = "$OUTPUT/demo.gif"
+          test -s "$GIF"
+          test -s "$OUTPUT/demo-16x9.mp4"
+          test -s "$OUTPUT/report.json"
+          test ! -e "$OUTPUT/demo-9x16.mp4"

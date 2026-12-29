@@ -10,6 +10,46 @@
 
 仅运行可信代码和故事。重放会实际操作网页，使用虚构数据，重试前先重置应用状态。请勿使用生产账号、个人录屏或密钥，也不要给未经审查的拉取请求授予特权。
 
+## 示例
+
+下面的工作流假设仓库的 `examples/` 中已有[示例站点](https://github.com/gnawbit/tabretake/tree/7f14c2c40f9bebb3343ed45394d882458736ab13/examples/site)和[故事](https://github.com/gnawbit/tabretake/blob/7f14c2c40f9bebb3343ed45394d882458736ab13/examples/story.json)。用于自己的应用时，请替换启动命令、就绪检查和故事路径。要自动获取示例并验证调用，请参考 [consumer.yml](.github/workflows/consumer.yml)。
+
+```yaml
+name: Record a demo
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Start the app
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory examples/site > "$RUNNER_TEMP/site.log" 2>&1 &
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/ -o /dev/null
+      - uses: gnawbit/tabretake-action@765ac3471ba63d2bf63232bac81aa7011b004e41
+        id: demo
+        with:
+          story: examples/story.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readme-preview
+          path: ${{ steps.demo.outputs.gif }}
+          if-no-files-found: error
+          retention-days: 1
+```
+
+最后一步单独上传 GIF，可访问本次运行的人能下载该文件。若成片只应留在运行器内，请移除这一步。Action 请固定到已核对的完整提交 SHA，版本与 CLI 分开管理。
+
 ## 输入
 
 | 参数 | 默认值 | 用途 |
